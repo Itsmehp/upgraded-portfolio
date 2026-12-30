@@ -74,7 +74,7 @@ if grep -q "WEBHOOK_SECRET" /opt/portfolio/docker-compose.yml; then
 else
   warn "WEBHOOK_SECRET not configured in docker-compose.yml"
   echo "   → Add this to webhook service environment:"
-  echo "     - WEBHOOK_SECRET=${WEBHOOK_SECRET:-it00CZRUS93rhsFRfd/p1f8Fy18LKrNN9ryDeQZN+Fc=}"
+  echo "     - WEBHOOK_SECRET=<your-secret>"
   ((FAILED++))
 fi
 echo

@@ -1,69 +1,40 @@
-# Docker Compose for Portfolio with n8n and Reverse Proxy
-# Replace 'domain.com' with your actual domain throughout this file
-
+# Static portfolio behind the server's existing Traefik.
 services:
-  # Nginx Reverse Proxy with SSL
-  nginx-proxy:
-    image: nginx:alpine
-    container_name: nginx-proxy
-    restart: unless-stopped
-    ports:
-      - "80:80"
-      - "443:443"
-    volumes:
-      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
-      - ./nginx/conf.d:/etc/nginx/conf.d:ro
-      - ./certbot/www:/var/www/certbot:ro
-      - ./certbot/conf:/etc/letsencrypt:ro
-    depends_on:
-      - portfolio
-    networks:
-      - web
-
-  # Certbot for SSL certificates
-  certbot:
-    image: certbot/certbot
-    container_name: certbot
-    volumes:
-      - ./certbot/www:/var/www/certbot
-      - ./certbot/conf:/etc/letsencrypt
-    # Run certificate renewal check twice daily
-    entrypoint: "/bin/sh -c 'trap exit TERM; while :; do certbot renew; sleep 12h & wait $${!}; done;'"
-    networks:
-      - web
-
-  # Portfolio Next.js Application
   portfolio:
-    build:
-      context: .
-      dockerfile: Dockerfile
+    build: .
+    image: portfolio:latest
     container_name: portfolio
     restart: unless-stopped
-    ports:
-      - "127.0.0.1:3000:3000"
-    environment:
-      - NODE_ENV=production
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 128m
+    pids_limit: 50
     networks:
-      - web
-
-  # Webhook receiver for GitHub deployments
-  webhook:
-    image: almir/webhook
-    container_name: webhook
-    restart: unless-stopped
-    ports:
-      - "9000:9000"
-    volumes:
-      - ./webhook/hooks.json:/etc/webhook/hooks.json:ro
-      - ./deploy.sh:/scripts/deploy.sh:ro
-      - /var/run/docker.sock:/var/run/docker.sock
-    command: ["-verbose", "-hooks=/etc/webhook/hooks.json", "-hotreload"]
-    environment:
-      - WEBHOOK_SECRET=${WEBHOOK_SECRET:-it00CZRUS93rhsFRfd/p1f8Fy18LKrNN9ryDeQZN+Fc=}
-    networks:
-      - web
+      - traefik-net
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/"]
+      interval: 30s
+      timeout: 5s
+      start_period: 5s
+      start_interval: 2s
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=traefik-net"
+      - "traefik.http.services.portfolio.loadbalancer.server.port=8080"
+      - "traefik.http.routers.portfolio.rule=Host(`harshil07.in`) || Host(`www.harshil07.in`)"
+      - "traefik.http.routers.portfolio.entrypoints=websecure"
+      - "traefik.http.routers.portfolio.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.portfolio-http.rule=Host(`harshil07.in`) || Host(`www.harshil07.in`)"
+      - "traefik.http.routers.portfolio-http.entrypoints=web"
+      - "traefik.http.routers.portfolio-http.middlewares=portfolio-https"
+      - "traefik.http.middlewares.portfolio-https.redirectscheme.scheme=https"
+      - "traefik.http.middlewares.portfolio-https.redirectscheme.permanent=true"
 
 networks:
-  web:
+  traefik-net:
     external: true
-    name: web
